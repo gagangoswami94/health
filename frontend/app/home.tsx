@@ -10,7 +10,6 @@ import {
   Platform,
   ActivityIndicator,
   Keyboard,
-  Animated,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -50,40 +49,11 @@ export default function HomeScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [inputMode, setInputMode] = useState<'text' | 'voice'>('text');
-  const [isRecording, setIsRecording] = useState(false);
-  const [recording, setRecording] = useState<Audio.Recording | null>(null);
-  const [recordingDuration, setRecordingDuration] = useState(0);
   const scrollViewRef = useRef<ScrollView>(null);
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     loadUserData();
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
   }, []);
-
-  useEffect(() => {
-    if (isRecording) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.2,
-            duration: 500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 500,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
-    } else {
-      pulseAnim.setValue(1);
-    }
-  }, [isRecording]);
 
   const loadUserData = async () => {
     try {
@@ -109,7 +79,7 @@ export default function HomeScreen() {
     const greeting: Message = {
       id: 'greeting-' + Date.now(),
       role: 'assistant',
-      content: `Hi ${name}! How are you feeling this morning? Did you get good sleep? 🌅`,
+      content: `Hi ${name}! How are you feeling this morning? Did you get good sleep?`,
       timestamp: new Date().toISOString(),
     };
     setMessages([greeting]);
@@ -171,87 +141,21 @@ export default function HomeScreen() {
     }
   };
 
-  const startRecording = async () => {
-    try {
-      const permission = await Audio.requestPermissionsAsync();
-      if (!permission.granted) {
-        alert('Microphone permission is required for voice input.');
-        return;
-      }
-
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-      });
-
-      const { recording } = await Audio.Recording.createAsync(
-        Audio.RecordingOptionsPresets.HIGH_QUALITY
+  const handleVoicePress = () => {
+    if (Platform.OS === 'web') {
+      Alert.alert(
+        'Voice Input',
+        'Voice recording is available on mobile devices. Please use the Expo Go app to test voice input, or use text mode for now.',
+        [{ text: 'OK' }]
       );
-      
-      setRecording(recording);
-      setIsRecording(true);
-      setRecordingDuration(0);
-
-      // Start timer
-      timerRef.current = setInterval(() => {
-        setRecordingDuration((prev) => prev + 1);
-      }, 1000);
-    } catch (e) {
-      console.log('Failed to start recording:', e);
+    } else {
+      // For mobile, show a message about upcoming feature
+      Alert.alert(
+        'Voice Input',
+        'Voice input feature coming soon! For now, please use text mode.',
+        [{ text: 'OK' }]
+      );
     }
-  };
-
-  const stopRecording = async () => {
-    if (!recording) return;
-
-    try {
-      // Stop timer
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-
-      setIsRecording(false);
-      await recording.stopAndUnloadAsync();
-      const uri = recording.getURI();
-      setRecording(null);
-
-      if (uri) {
-        setIsLoading(true);
-        
-        // Read file and convert to base64
-        const base64Audio = await FileSystem.readAsStringAsync(uri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-
-        // Transcribe
-        try {
-          const response = await axios.post(`${API_URL}/api/transcribe`, {
-            audio_base64: base64Audio,
-          });
-
-          if (response.data.success && response.data.text) {
-            await sendMessage(response.data.text, true);
-          } else {
-            alert('Could not transcribe audio. Please try again.');
-          }
-        } catch (e) {
-          console.log('Transcription error:', e);
-          alert('Voice transcription failed. Please try typing instead.');
-        } finally {
-          setIsLoading(false);
-        }
-      }
-    } catch (e) {
-      console.log('Failed to stop recording:', e);
-      setIsRecording(false);
-    }
-  };
-
-  const formatDuration = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   return (
@@ -400,37 +304,21 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={styles.voiceInputContainer}>
-              {isRecording ? (
-                <View style={styles.recordingContainer}>
-                  <Text style={styles.recordingTime}>
-                    {formatDuration(recordingDuration)}
-                  </Text>
-                  <Animated.View
-                    style={[
-                      styles.recordButton,
-                      styles.recordingActive,
-                      { transform: [{ scale: pulseAnim }] },
-                    ]}
-                  >
-                    <TouchableOpacity onPress={stopRecording}>
-                      <Ionicons name="stop" size={32} color="#fff" />
-                    </TouchableOpacity>
-                  </Animated.View>
-                  <Text style={styles.recordingHint}>Tap to stop</Text>
-                </View>
-              ) : (
-                <View style={styles.recordingContainer}>
-                  <Text style={styles.voiceHint}>Tap to start speaking</Text>
-                  <TouchableOpacity
-                    style={styles.recordButton}
-                    onPress={startRecording}
-                    disabled={isLoading}
-                  >
-                    <Ionicons name="mic" size={32} color="#fff" />
-                  </TouchableOpacity>
-                  <Text style={styles.voiceSubhint}>Release to send</Text>
-                </View>
-              )}
+              <View style={styles.recordingContainer}>
+                <Text style={styles.voiceHint}>Tap to start speaking</Text>
+                <TouchableOpacity
+                  style={styles.recordButton}
+                  onPress={handleVoicePress}
+                  disabled={isLoading}
+                >
+                  <Ionicons name="mic" size={32} color="#fff" />
+                </TouchableOpacity>
+                <Text style={styles.voiceSubhint}>
+                  {Platform.OS === 'web' 
+                    ? 'Available on mobile app' 
+                    : 'Tap to record'}
+                </Text>
+              </View>
             </View>
           )}
         </View>
@@ -611,15 +499,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginVertical: 8,
   },
-  recordingActive: {
-    backgroundColor: '#E53E3E',
-  },
-  recordingTime: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: colors.text,
-    marginBottom: 8,
-  },
   voiceHint: {
     fontSize: 15,
     color: colors.textLight,
@@ -627,10 +506,5 @@ const styles = StyleSheet.create({
   voiceSubhint: {
     fontSize: 13,
     color: colors.textLight,
-  },
-  recordingHint: {
-    fontSize: 15,
-    color: '#E53E3E',
-    fontWeight: '500',
   },
 });
