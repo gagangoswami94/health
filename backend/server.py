@@ -542,6 +542,10 @@ async def get_conversation(user_id: str, conversation_id: str):
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
     
+    # Convert MongoDB ObjectId to string for JSON serialization
+    if "_id" in conversation:
+        conversation["_id"] = str(conversation["_id"])
+    
     return conversation
 
 # Crisis Resources
