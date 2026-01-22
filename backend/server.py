@@ -423,33 +423,19 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 # Voice Transcription Route
+# Note: Whisper API requires OpenAI API key. For MVP, we'll use on-device speech recognition
+# and send transcribed text directly to chat API. This endpoint is a placeholder for future
+# integration with OpenAI Whisper when a separate API key is provided.
 @api_router.post("/transcribe")
 async def transcribe_audio(request: TranscribeRequest):
     try:
-        # Decode base64 audio
-        audio_bytes = base64.b64decode(request.audio_base64)
-        
-        # Save to temp file
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp_file:
-            temp_file.write(audio_bytes)
-            temp_path = temp_file.name
-        
-        try:
-            # Use OpenAI Whisper API
-            openai_client = openai.OpenAI(api_key=EMERGENT_LLM_KEY)
-            
-            with open(temp_path, "rb") as audio_file:
-                transcript = openai_client.audio.transcriptions.create(
-                    model="whisper-1",
-                    file=audio_file,
-                    response_format="text"
-                )
-            
-            return {"text": transcript, "success": True}
-            
-        finally:
-            # Clean up temp file
-            os.unlink(temp_path)
+        # For MVP, return helpful message about using on-device transcription
+        # The mobile app uses Expo Speech Recognition for voice-to-text
+        return {
+            "text": "", 
+            "success": False, 
+            "message": "Voice transcription is handled on-device. Use Expo Speech Recognition on mobile."
+        }
             
     except Exception as e:
         logger.error(f"Transcription error: {str(e)}")
